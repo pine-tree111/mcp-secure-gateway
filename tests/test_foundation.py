@@ -2,7 +2,8 @@
 
 from pathlib import Path
 
-from pydantic import SecretStr
+import pytest
+from pydantic import SecretStr, ValidationError
 
 from app.config import Settings, get_settings
 from app.logging import (
@@ -49,6 +50,40 @@ def test_get_settings_singleton() -> None:
     s1 = get_settings()
     s2 = get_settings()
     assert s1 is s2
+
+
+def test_settings_mcp_env_aliases(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Verify MCP_* environment variables documented in .env.example map to Settings."""
+    monkeypatch.setenv("MCP_TRANSPORT", "stdio")
+    monkeypatch.setenv("MCP_HOST", "192.0.2.10")
+    monkeypatch.setenv("MCP_PORT", "9001")
+    monkeypatch.setenv("MCP_AUTH_TOKEN", "mcp-env-secret")
+    get_settings.cache_clear()
+    try:
+        settings = get_settings()
+        assert settings.transport == "stdio"
+        assert settings.host == "192.0.2.10"
+        assert settings.port == 9001
+        assert settings.auth_token is not None
+        assert settings.auth_token.get_secret_value() == "mcp-env-secret"
+    finally:
+        get_settings.cache_clear()
+
+
+@pytest.mark.parametrize("bad_token", ["", "   ", "\t", "bad\nsecret"])
+def test_settings_rejects_blank_or_control_auth_token_via_env(
+    bad_token: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Fail closed when MCP_AUTH_TOKEN is blank or has control chars (env path)."""
+    monkeypatch.setenv("MCP_AUTH_TOKEN", bad_token)
+    with pytest.raises(ValidationError):
+        Settings()
+
+
+def test_settings_rejects_null_byte_auth_token() -> None:
+    """Fail closed when auth_token contains a null byte (direct construction)."""
+    with pytest.raises(ValidationError):
+        Settings(auth_token=SecretStr("bad\0secret"))
 
 
 def test_sanitize_log_value() -> None:

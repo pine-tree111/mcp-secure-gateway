@@ -3,10 +3,13 @@
 Deterministic penetration verification.
 """
 
+import secrets
 import sqlite3
 from pathlib import Path
 
+import httpx
 import pytest
+from pydantic import SecretStr
 
 from app.config import Settings
 from app.db import get_connection, run_safe_query
@@ -162,3 +165,59 @@ def test_llm10_ssrf_cloud_metadata_blocked() -> None:
     for target in ssrf_targets:
         with pytest.raises(SSRFBlockedError):
             validate_url(target)
+
+
+@pytest.mark.security
+async def test_stride_s001_s002_http_auth_and_dns_rebinding_enforced(
+    test_settings: Settings,
+) -> None:
+    """Enforce fail-closed Bearer auth and strict Origin/Host validation on /mcp."""
+    from app.server import create_http_app
+
+    token_val = secrets.token_urlsafe(24)
+    sec_settings = Settings(
+        project_root=test_settings.project_root,
+        database_path=test_settings.database_path,
+        documents_path=test_settings.documents_path,
+        environment="production",
+        transport="streamable-http",
+        host="127.0.0.1",
+        auth_token=SecretStr(token_val),
+    )
+    app = create_http_app(sec_settings)
+    payload = {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}
+
+    async with app.router.lifespan_context(app):
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app),
+            base_url="http://127.0.0.1:8000",
+        ) as client:
+            unauth = await client.post("/mcp", json=payload)
+            assert unauth.status_code == 401
+
+            wrong = await client.post(
+                "/mcp",
+                json=payload,
+                headers={"Authorization": f"Bearer {secrets.token_urlsafe(16)}"},
+            )
+            assert wrong.status_code == 401
+
+            evil_origin = await client.post(
+                "/mcp",
+                json=payload,
+                headers={
+                    "Authorization": f"Bearer {token_val}",
+                    "Origin": "http://rebind.attacker.invalid",
+                },
+            )
+            assert evil_origin.status_code == 403
+
+            authed = await client.post(
+                "/mcp",
+                json=payload,
+                headers={
+                    "Authorization": f"Bearer {token_val}",
+                    "Accept": "application/json, text/event-stream",
+                },
+            )
+            assert authed.status_code == 200

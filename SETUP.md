@@ -6,6 +6,8 @@ Connect **Claude Desktop** or **Cursor IDE** to `mcp-secure-gateway`.
 
 ## 1. Local Developer Connection (Stdio Transport)
 
+`stdio` runs as a trusted local subprocess and does **not** use HTTP Bearer authentication (`MCP_AUTH_TOKEN` is ignored in stdio mode).
+
 Add this configuration to your client configuration file:
 
 - **macOS (Claude Desktop)**: `~/Library/Application Support/Claude/claude_desktop_config.json`
@@ -32,11 +34,26 @@ Add this configuration to your client configuration file:
 
 ## 2. Remote / Network Connection (Streamable HTTP Transport)
 
-When running the gateway as an HTTP service:
+Configure `MCP_AUTH_TOKEN` before launching HTTP mode so `/mcp` requests enforce fail-closed Bearer token authentication (copy `.env.example` or export `MCP_AUTH_TOKEN` — always replace the placeholder token in real deployments):
 
 ```bash
+cp .env.example .env   # edit MCP_AUTH_TOKEN to a strong random secret
 uv run python -m app.server
 ```
+
+Or pass it directly via environment variables:
+
+```bash
+MCP_TRANSPORT=streamable-http \
+MCP_AUTH_TOKEN=dev-secret-token-change-in-production \
+uv run python -m app.server
+```
+
+Auth & transport guardrails:
+- **Configured `MCP_AUTH_TOKEN`**: Every `/mcp` request requires `Authorization: Bearer <token>` (missing/invalid credentials return HTTP `401`). Strict `Host` (`421`) and `Origin` (`403`) DNS-rebinding checks remain active.
+- **`ENVIRONMENT=production` or non-loopback `MCP_HOST` (e.g., `0.0.0.0`)**: Startup fails closed if `MCP_AUTH_TOKEN` is unset, blank, or contains control characters.
+- **Local loopback development (`127.0.0.1` / `localhost`, `ENVIRONMENT=development`)**: Omitting `MCP_AUTH_TOKEN` logs a warning and runs without Bearer auth on loopback only (Host/Origin protection remains active).
+- **`GET /health`**: Remains unauthenticated for load balancer and container liveness probes.
 
 Connect your client using Streamable HTTP (`/mcp`):
 
@@ -57,13 +74,13 @@ Connect your client using Streamable HTTP (`/mcp`):
 
 ## 3. Docker Deployment
 
-Run with Docker Compose:
+`docker-compose.yml` runs with `ENVIRONMENT=production` and `MCP_HOST=0.0.0.0`, so `MCP_AUTH_TOKEN` is **required** (the container fails closed without it). Create `.env` from `.env.example` or export `MCP_AUTH_TOKEN`, then start Compose:
 
 ```bash
-docker compose up -d
+MCP_AUTH_TOKEN=replace-with-strong-secret docker compose up -d
 ```
 
-Check health:
+Check health (liveness probe does not require Bearer auth):
 ```bash
 curl -s http://127.0.0.1:8000/health
 ```
