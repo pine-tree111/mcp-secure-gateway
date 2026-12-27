@@ -1,24 +1,26 @@
 # 🛡️ MCP Secure Gateway
-### Zero-Trust Tool Server for AI Agents & LLM Clients (File · Database · Web)
+### Sandboxed, Fail-Closed MCP Server for AI Agents & IDEs (File · Database · Web)
 
 [![CI Quality Gate](https://github.com/pine-tree111/mcp-secure-gateway/actions/workflows/ci.yml/badge.svg)](https://github.com/pine-tree111/mcp-secure-gateway/actions)
 [![Python 3.12+](https://img.shields.io/badge/python-3.12+-blue.svg)](https://www.python.org/downloads/)
-[![Coverage](https://img.shields.io/badge/branch%20coverage-89%25-brightgreen.svg)]()
+[![Coverage](https://img.shields.io/badge/branch%20coverage-90%25-brightgreen.svg)]()
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Code Style: Ruff](https://img.shields.io/badge/code%20style-ruff-000000.svg)](https://github.com/astral-sh/ruff)
 [![Types: Mypy Strict](https://img.shields.io/badge/mypy-strict-blue.svg)](https://mypy.readthedocs.io/)
 
-Connecting AI agents (Claude Desktop, Cursor IDE) to internal business data carries severe risks: accidental database mutation, credential exposure, PII leaks into LLM prompts, and unbounded resource consumption.
+**Quick Links:** [Architecture](#architecture--defense-in-depth-boundaries) · [Security Invariants](#host-enforced-security-invariants) · [7 MCP Tools](#7-standard-mcp-tools) · [Quick Start](#60-second-quick-start) · [Commands](#developer-commands-makefile)
 
-**MCP Secure Gateway** is an enterprise-grade Model Context Protocol (MCP) tool server implementing the **July 2026 Stateless Streamable HTTP specification** alongside local Stdio IPC. It enforces host-level, deterministic zero-trust guardrails across filesystem, database, and outbound web boundaries.
+Connecting MCP-compatible AI agents and IDEs (Claude Desktop, Cursor, VS Code, CLI, and custom agents) to internal business data carries severe risks: accidental database mutation, credential exposure, PII leaks into LLM prompts, and unbounded resource consumption.
+
+**MCP Secure Gateway** is a hardened Model Context Protocol (MCP) tool server implementing the **July 2026 Stateless Streamable HTTP specification** alongside local Stdio IPC. It enforces host-level, fail-closed sandboxing and read-only guardrails across filesystem, database, and outbound web boundaries. *(Auth scope: HTTP mode enforces static Bearer token + Host/Origin checks; for multi-tenant deployments, terminate TLS and layer OAuth 2.1/OIDC at your reverse proxy.)*
 
 ---
 
-## Architecture & Zero-Trust Defense Boundaries
+## Architecture & Defense-in-Depth Boundaries
 
 ```mermaid
 flowchart TD
-    Client["Client Layer\nClaude Desktop / Cursor IDE"]
+    Client["Any MCP Client\nClaude · Cursor · VS Code · Agents"]
     
     subgraph Gateway["Host Security Boundary (FastMCP 4.x)"]
         Transport["Transport Layer\nStdio IPC / Streamable HTTP (:8000/mcp)"]
@@ -56,7 +58,7 @@ flowchart TD
 | **Zero Database Mutation** | `sqlglot` AST validation (rejects DDL/DML, multi-statements, extensions) + SQLite driver-level `mode=ro` URI | **LLM01 / LLM02** |
 | **Path Sandboxing** | Canonical resolution, `is_relative_to()` boundary check, POSIX `O_NOFOLLOW` descriptor access | **LLM10** |
 | **Sensitive File Immunity** | Blacklist denying `.env*`, `*.pem`, `*.key`, `.git/*`, `id_rsa*`, and credentials | **LLM06 / LLM10** |
-| **Autonomous PII Masking** | Heuristic column scanner + regex scrubbing for emails, phone numbers, and SSNs | **LLM06** |
+| **Deterministic PII Masking** | Heuristic column scanner + regex scrubbing for emails, phone numbers, and SSNs | **LLM06** |
 | **SSRF Prevention** | Pre-fetch URL validation blocking AWS/GCP cloud metadata (`169.254.169.254`) and loopback | **LLM10** |
 | **Query DoS Mitigation** | SQLite opcode progress handler aborting queries exceeding 2.0s timeout ceiling | **LLM04** |
 | **Payload Clamping** | 1 MiB max file inspection, 100-row SQL limit, 64 KB response byte ceiling | **LLM04** |
@@ -113,7 +115,7 @@ curl -s http://127.0.0.1:8000/health
 make docker-down         # Stop container
 ```
 
-### 5. Connect Claude Desktop
+### 5. Connect Any MCP Client
 See [SETUP.md](SETUP.md) for copy-paste client configuration (supports local Stdio and Docker HTTP modes).
 
 ---

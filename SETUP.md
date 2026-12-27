@@ -1,6 +1,6 @@
 # Setup & Client Connection Guide
 
-Connect **Claude Desktop** or **Cursor IDE** to `mcp-secure-gateway`.
+Connect any MCP-compatible AI agent or IDE (**Claude Desktop**, **Cursor**, **VS Code**, CLI agents, or custom clients) to `mcp-secure-gateway`.
 
 ---
 

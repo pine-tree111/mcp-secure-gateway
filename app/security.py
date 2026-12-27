@@ -1,6 +1,6 @@
 """Filesystem path containment, sensitive file blacklisting, and SSRF validation.
 
-Enforces zero-trust invariants.
+Enforces host-level sandboxing and fail-closed security invariants.
 """
 
 import fnmatch

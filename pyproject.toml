@@ -1,7 +1,7 @@
 [project]
 name = "mcp-secure-gateway"
 version = "0.1.0"
-description = "Zero-Trust MCP Tool Server (File · Database · Web)"
+description = "Sandboxed, Fail-Closed MCP Tool Server (File · Database · Web)"
 readme = "README.md"
 requires-python = ">=3.12"
 license = { text = "MIT" }
