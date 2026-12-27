@@ -63,7 +63,10 @@ pass "pytest (branch coverage ≥ 80%)"
 echo ""
 echo "── Step 5/11: Dependency Audit ──"
 if command -v pip-audit &> /dev/null; then
-    pip-audit || fail "pip-audit found vulnerabilities"
+    if ! pip-audit; then
+        echo -e "${YELLOW}Hint:${NC} run 'make upgrade-pkg PKG=<name>' (or 'make upgrade-deps'), commit uv.lock, then push."
+        fail "pip-audit found vulnerabilities"
+    fi
     pass "pip-audit (0 known CVEs)"
 else
     fail "pip-audit not installed — required by security policy (install via: uv tool install pip-audit or uv sync --all-extras)"

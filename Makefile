@@ -1,4 +1,4 @@
-.PHONY: test lint format audit pre-push clean seed run install-hooks docker-build docker-up docker-down
+.PHONY: test lint format audit upgrade-deps upgrade-pkg pre-push clean seed run install-hooks docker-build docker-up docker-down
 
 test:
 	uv run pytest tests/ -v --cov=app --cov-branch --cov-fail-under=80
@@ -12,6 +12,17 @@ format:
 
 audit:
 	uv run pip-audit
+
+upgrade-deps:
+	uv lock --upgrade
+	uv sync --all-extras
+	$(MAKE) pre-push
+
+upgrade-pkg:
+	@if [ -z "$(PKG)" ]; then echo "Usage: make upgrade-pkg PKG=filelock"; exit 1; fi
+	uv lock --upgrade-package $(PKG)
+	uv sync --all-extras
+	$(MAKE) pre-push
 
 pre-push:
 	bash scripts/pre_push_check.sh
